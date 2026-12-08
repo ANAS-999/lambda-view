@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# MDPeek launch wrapper
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
+BIN="$DIR/src-tauri/target/release/mdpeek"
+
+if [ ! -f "$BIN" ]; then
+    BIN="$DIR/src-tauri/target/debug/mdpeek"
+fi
+
+exec "$BIN" "$@"

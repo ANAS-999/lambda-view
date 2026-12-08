@@ -1,0 +1,34 @@
+[package]
+name = "mdpeek"
+version = "0.1.0"
+description = "A fast, lightweight, read-only desktop Markdown viewer"
+authors = ["Anas"]
+edition = "2021"
+
+[lib]
+name = "mdpeek_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-single-instance = "2"
+notify = "7"
+rfd = "0.15"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["sync"] }
+base64 = "0.21"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+webkit2gtk = "2.0.2"
+gtk = "0.18.2"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

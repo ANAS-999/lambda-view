@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MDPeek</title>
+    <style>
+      #splashScreen {
+        position: fixed;
+        inset: 0;
+        z-index: 99999;
+        background-color: #141414;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        user-select: none;
+        transition: opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.25s ease;
+      }
+      #splashScreen.fade-out {
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+      }
+      .splash-card {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+      }
+      .splash-icon-wrap {
+        width: 52px;
+        height: 52px;
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 0 24px rgba(255, 255, 255, 0.05);
+        margin-bottom: 16px;
+      }
+      .splash-title {
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        font-size: 19px;
+        font-weight: 600;
+        color: #EDEDED;
+        letter-spacing: -0.01em;
+        margin-bottom: 20px;
+      }
+      .splash-progress-track {
+        width: 110px;
+        height: 2.5px;
+        background: #222222;
+        border-radius: 99px;
+        overflow: hidden;
+        position: relative;
+      }
+      .splash-progress-bar {
+        position: absolute;
+        top: 0;
+        left: -50%;
+        width: 50%;
+        height: 100%;
+        background: linear-gradient(90deg, transparent, #FFFFFF, transparent);
+        border-radius: 99px;
+        animation: splashShimmer 1.1s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+      }
+      @keyframes splashShimmer {
+        0% { left: -50%; }
+        100% { left: 100%; }
+      }
+    </style>
+  </head>
+
+  <body>
+    <!-- Instant Startup Splash Screen -->
+    <div id="splashScreen">
+      <div class="splash-card">
+        <div class="splash-icon-wrap">
+          <svg width="34" height="34" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M325.621 68.115L117.187 93.7075C98.549 95.9959 85.2953 112.96 87.5837 131.598L122.682 417.451C124.971 436.089 141.935 449.342 160.572 447.054L369.007 421.461C387.645 419.173 400.898 402.209 398.61 383.571L363.512 97.718C361.223 79.0803 344.259 65.8265 325.621 68.115Z" fill="url(#paint0_linear_2027_79)" stroke-width="6" stroke="#38BDF8"/>
+            <path d="M146 66H294L406 178V410C406 419.017 402.418 427.665 396.042 434.042C389.665 440.418 381.017 444 372 444H146C136.983 444 128.335 440.418 121.958 434.042C115.582 427.665 112 419.017 112 410V100C112 90.9826 115.582 82.3346 121.958 75.9584C128.335 69.5821 136.983 66 146 66Z" fill="url(#paint1_linear_2027_79)" stroke-width="7" stroke="url(#paint2_linear_2027_79)"/>
+            <path d="M152 113C156.971 113 161 108.971 161 104C161 99.0294 156.971 95 152 95C147.029 95 143 99.0294 143 104C143 108.971 147.029 113 152 113Z" fill="#38BDF8"/>
+            <path d="M180 113C184.971 113 189 108.971 189 104C189 99.0294 184.971 95 180 95C175.029 95 171 99.0294 171 104C171 108.971 175.029 113 180 113Z" fill="#7DD3FC"/>
+            <path d="M208 113C212.971 113 217 108.971 217 104C217 99.0294 212.971 95 208 95C203.029 95 199 99.0294 199 104C199 108.971 203.029 113 208 113Z" fill="#F8FAFC"/>
+            <path d="M294 66L406 178H328C318.983 178 310.335 174.418 303.958 168.042C297.582 161.665 294 153.017 294 144V66Z" fill="url(#paint3_linear_2027_79)" stroke-width="2.5" stroke-linejoin="round" stroke="#E0F2FE"/>
+            <path d="M154 260C224.667 201.333 295.333 201.333 366 260C295.333 318.667 224.667 318.667 154 260Z" fill="#162234" stroke-width="13" stroke-linejoin="round" stroke="url(#paint4_linear_2027_79)"/>
+            <path d="M168 260C229.333 210.667 290.667 210.667 352 260C290.667 309.333 229.333 309.333 168 260Z" stroke-width="3.5" stroke="#38BDF8"/>
+            <path d="M260 295C279.33 295 295 279.33 295 260C295 240.67 279.33 225 260 225C240.67 225 225 240.67 225 260C225 279.33 240.67 295 260 295Z" fill="url(#paint5_linear_2027_79)" stroke-width="4" stroke="#E0F2FE"/>
+            <path d="M356 366H164C161.791 366 160 367.791 160 370C160 372.209 161.791 374 164 374H356C358.209 374 360 372.209 360 370C360 367.791 358.209 366 356 366Z" fill="#38BDF8"/>
+            <path opacity="0.75" d="M320 386H164C161.791 386 160 387.791 160 390C160 392.209 161.791 394 164 394H320C322.209 394 324 392.209 324 390C324 387.791 322.209 386 320 386Z" fill="#7DD3FC"/>
+            <path opacity="0.6" d="M284 406H164C161.791 406 160 407.791 160 410C160 412.209 161.791 414 164 414H284C286.209 414 288 412.209 288 410C288 407.791 286.209 406 284 406Z" fill="#CBD5E1"/>
+            <defs>
+              <linearGradient id="paint0_linear_2027_79" x1="83.4402" y1="97.8511" x2="459.119" y2="323.459" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#1E3A5F" stop-opacity="0.88"/>
+                <stop offset="1" stop-color="#152842" stop-opacity="0.88"/>
+              </linearGradient>
+              <linearGradient id="paint1_linear_2027_79" x1="112" y1="66" x2="478.369" y2="350.954" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#28384E"/>
+                <stop offset="1" stop-color="#1B2738"/>
+              </linearGradient>
+              <linearGradient id="paint2_linear_2027_79" x1="112" y1="66" x2="478.369" y2="350.954" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#E0F2FE"/>
+                <stop offset="0.4" stop-color="#38BDF8"/>
+                <stop offset="1" stop-color="#0284C7"/>
+              </linearGradient>
+              <linearGradient id="paint3_linear_2027_79" x1="294" y1="66" x2="406" y2="178" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#F0F9FF"/>
+                <stop offset="0.45" stop-color="#7DD3FC"/>
+                <stop offset="1" stop-color="#0284C7"/>
+              </linearGradient>
+              <linearGradient id="paint4_linear_2027_79" x1="154" y1="216" x2="216.319" y2="366.132" gradientUnits="userSpaceOnUse">
+                <stop stop-color="white"/>
+                <stop offset="0.55" stop-color="#CBD5E1"/>
+                <stop offset="1" stop-color="#64748B"/>
+              </linearGradient>
+              <linearGradient id="paint5_linear_2027_79" x1="225" y1="225" x2="225" y2="295" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#7DD3FC"/>
+                <stop offset="0.5" stop-color="#38BDF8"/>
+                <stop offset="1" stop-color="#0284C7"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+        <div class="splash-title">MDPeek</div>
+        <div class="splash-progress-track">
+          <div class="splash-progress-bar"></div>
+        </div>
+      </div>
+    </div>
+    <div id="app">
+      <!-- Top Tab Bar (38px height) -->
+      <header class="tab-bar-container">
+        <button id="sidebarToggleBtn" class="sidebar-toggle-btn" title="Toggle Sidebar (Ctrl+B)" aria-label="Toggle Sidebar">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect width="18" height="18" x="3" y="3" rx="2" ry="2"/>
+            <line x1="9" x2="9" y1="3" y2="21"/>
+          </svg>
+        </button>
+
+        <div id="tabsScrollArea" class="tabs-scroll-area">
+          <!-- Dynamically populated tab items -->
+        </div>
+
+        <div class="tab-actions">
+          <span id="creatorBadge" class="creator-badge" style="display: none;">by anas</span>
+          <button id="editToggleBtn" class="action-icon-btn" title="Toggle Code Editor (Ctrl+E)" aria-label="Toggle Code Editor">
+            <svg class="edit-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>
+              <path d="m15 5 4 4"/>
+            </svg>
+            <svg class="preview-icon hidden" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/>
+              <circle cx="12" cy="12" r="3"/>
+            </svg>
+          </button>
+          <div id="exportDropdownContainer" class="export-dropdown-container">
+            <button id="exportBtn" class="action-icon-btn" title="Export to PDF" aria-label="Export to PDF">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="7 10 12 15 17 10"/>
+                <line x1="12" y1="15" x2="12" y2="3"/>
+              </svg>
+            </button>
+            <div id="exportMenu" class="export-menu">
+              <div class="export-menu-header">EXPORT TO PDF</div>
+              <button class="export-menu-item" data-theme="dark">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+                </svg>
+                <div class="export-item-text">
+                  <span class="export-item-title">PDF (Dark Mode)</span>
+                  <span class="export-item-desc">Exact preview colors &amp; fonts</span>
+                </div>
+              </button>
+              <button class="export-menu-item" data-theme="light">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="4"/>
+                  <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+                </svg>
+                <div class="export-item-text">
+                  <span class="export-item-title">PDF (Light Mode)</span>
+                  <span class="export-item-desc">Clean print &amp; paper style</span>
+                </div>
+              </button>
+            </div>
+          </div>
+          <button id="addTabBtn" class="add-tab-btn" title="Open Markdown File (Ctrl+O)" aria-label="Open Markdown File">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="12" y1="5" x2="12" y2="19"/>
+              <line x1="5" y1="12" x2="19" y2="12"/>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Workspace (Sidebar + Reading Canvas) -->
+      <main id="workspaceContainer" class="workspace-container">
+        <!-- Left Sidebar (220px width) -->
+        <aside id="outlineSidebar" class="outline-sidebar collapsed">
+          <div class="outline-header">ON THIS PAGE</div>
+          <nav id="outlineList" class="outline-scroll-list">
+            <!-- Dynamically populated TOC items -->
+          </nav>
+        </aside>
+
+        <!-- Main Reading Pane (#1A1A1A background) -->
+        <section id="readingCanvas" class="reading-canvas">
+          <!-- In-Page Search Overlay (Ctrl+F) -->
+          <div id="searchOverlay" class="search-overlay hidden">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8E8E8E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="8"/>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+            <input id="searchInput" class="search-input" type="text" placeholder="Find in document..." spellcheck="false" />
+            <span id="searchCounter" class="search-counter">0 / 0</span>
+            <button id="searchPrevBtn" class="search-nav-btn" title="Previous match (Shift+Enter)">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="18 15 12 9 6 15"/>
+              </svg>
+            </button>
+            <button id="searchNextBtn" class="search-nav-btn" title="Next match (Enter)">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="6 9 12 15 18 9"/>
+              </svg>
+            </button>
+            <button id="searchCloseBtn" class="search-nav-btn" title="Close (Esc)">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="18" y1="6" x2="6" y2="18"/>
+                <line x1="6" y1="6" x2="18" y2="18"/>
+              </svg>
+            </button>
+          </div>
+
+          <!-- Document Render Area (max-width: 760px, padding: 40px 48px) -->
+          <div id="readingContainer" class="reading-container">
+            <article id="markdownBody" class="markdown-body" dir="auto">
+              <!-- Rendered Markdown HTML -->
+            </article>
+          </div>
+
+          <!-- Markdown Code Editor Container (max-width: 760px) -->
+          <div id="editorContainer" class="editor-container" style="display: none;">
+            <div class="editor-header">
+              <span class="editor-badge">CODE / EDIT</span>
+              <span id="saveStatusIndicator" class="save-status">Saved</span>
+            </div>
+            <div class="editor-wrapper">
+              <div id="editorLineNumbers" class="editor-line-numbers"></div>
+              <textarea id="markdownEditor" class="markdown-editor" spellcheck="false" placeholder="Write markdown..."></textarea>
+              <div id="editorMirror" class="editor-mirror" aria-hidden="true"></div>
+            </div>
+          </div>
+
+          <!-- Empty State (when 0 tabs are open) -->
+          <div id="emptyStateContainer" class="empty-state-container" style="display: none;">
+            <div class="empty-state-card">
+              <div class="empty-icon-wrap">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/>
+                  <polyline points="14 2 14 8 20 8"/>
+                  <line x1="16" y1="13" x2="8" y2="13"/>
+                  <line x1="16" y1="17" x2="8" y2="17"/>
+                  <line x1="10" y1="9" x2="8" y2="9"/>
+                </svg>
+              </div>
+              <h2 class="empty-title">No Document Open</h2>
+              <p class="empty-subtitle">Open a Markdown file to start reading with live disk reload and clean outline navigation.</p>
+              <button id="emptyOpenBtn" class="open-file-btn">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                  <polyline points="14 2 14 8 20 8"/>
+                  <line x1="12" y1="18" x2="12" y2="12"/>
+                  <line x1="9" y1="15" x2="15" y2="15"/>
+                </svg>
+                <span>Open Markdown File (Ctrl+O)</span>
+              </button>
+              <div class="shortcuts-hint">
+                <span><kbd>Ctrl+O</kbd> Open</span>
+                <span><kbd>Ctrl+W</kbd> Close</span>
+                <span><kbd>Ctrl+B</kbd> Sidebar</span>
+                <span><kbd>Ctrl+F</kbd> Search</span>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
