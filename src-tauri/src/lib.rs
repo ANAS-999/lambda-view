@@ -309,6 +309,7 @@ pub fn run() {
     let app_state_clone = app_state.clone();
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
             let mut files = Vec::new();
             let base_dir = PathBuf::from(cwd);

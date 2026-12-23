@@ -83,6 +83,44 @@ export class MarkdownEngine {
       const info = token.info ? token.info.trim() : '';
       const lang = info ? info.split(/\s+/)[0] : '';
       const code = token.content;
+      const encodedCode = encodeURIComponent(code);
+
+      if (lang.toLowerCase() === 'mermaid') {
+        return `<div class="mermaid-block" data-mermaid-source="${encodedCode}">
+          <div class="mermaid-header">
+            <span class="mermaid-lang-tag">Mermaid</span>
+            <div class="mermaid-actions">
+              <button class="copy-code-btn mermaid-copy-btn" data-code="${encodedCode}" title="Copy diagram source" aria-label="Copy diagram source">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect width="14" height="14" x="8" y="8" rx="2" ry="2"/>
+                  <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>
+                </svg>
+                <span class="copy-label">Copy</span>
+              </button>
+              <button class="mermaid-action-btn mermaid-source-btn" title="Show Mermaid code" aria-label="Show Mermaid code" aria-pressed="false">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="16 18 22 12 16 6"/>
+                  <polyline points="8 6 2 12 8 18"/>
+                </svg>
+                <span class="source-label">Code</span>
+              </button>
+              <button class="mermaid-action-btn mermaid-fullscreen-btn" title="Fullscreen diagram" aria-label="Fullscreen diagram">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="15 3 21 3 21 9"/>
+                  <polyline points="9 21 3 21 3 15"/>
+                  <line x1="21" y1="3" x2="14" y2="10"/>
+                  <line x1="3" y1="21" x2="10" y2="14"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+          <div class="mermaid-diagram" data-mermaid-source="${encodedCode}">
+            <div class="mermaid-loading">Rendering diagram…</div>
+          </div>
+          <pre class="mermaid-source"><code class="language-mermaid">${this.md.utils.escapeHtml(code)}</code></pre>
+        </div>`;
+      }
+
       let highlighted = '';
 
       if (lang && hljs.getLanguage(lang)) {
@@ -96,7 +134,6 @@ export class MarkdownEngine {
       }
 
       const langTag = lang ? `<span class="code-lang-tag">${lang}</span>` : '<span></span>';
-      const encodedCode = encodeURIComponent(code);
 
       return `<div class="code-block-wrapper">
         <div class="code-block-header">

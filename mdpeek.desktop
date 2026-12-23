@@ -1,3 +1,4 @@
+#!/usr/bin/env xdg-open
 [Desktop Entry]
 Name=MDPeek
 Comment=Fast, lightweight, read-only desktop Markdown viewer

@@ -4,7 +4,11 @@ import githubDarkCss from 'highlight.js/styles/github-dark.css?raw';
 import githubLightCss from 'highlight.js/styles/github.css?raw';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import { openUrl } from '@tauri-apps/plugin-opener';
 import { MarkdownEngine, HeadingItem, isRtlText } from './markdown';
+import { renderMermaidDiagrams } from './mermaid';
+import { DiagramLightbox } from './lightbox';
+import packageJson from '../package.json';
 
 interface HistoryEntry {
   text: string;
@@ -36,6 +40,7 @@ interface FileInfo {
 
 class MDViewerApp {
   private markdownEngine = new MarkdownEngine();
+  private diagramLightbox = new DiagramLightbox();
   private imageCache = new Map<string, string>();
   private tabs: Tab[] = [];
   private activeTabId: string | null = null;
@@ -57,6 +62,9 @@ class MDViewerApp {
   private tabsScrollArea!: HTMLElement;
   private creatorBadge!: HTMLElement;
   private addTabBtn!: HTMLButtonElement;
+  private aboutBtn!: HTMLButtonElement;
+  private aboutOverlay!: HTMLElement;
+  private aboutCloseBtn!: HTMLButtonElement;
   private editToggleBtn!: HTMLButtonElement;
   private exportDropdownContainer!: HTMLElement;
   private exportBtn!: HTMLButtonElement;
@@ -93,6 +101,11 @@ class MDViewerApp {
     this.tabsScrollArea = document.getElementById('tabsScrollArea')!;
     this.creatorBadge = document.getElementById('creatorBadge')!;
     this.addTabBtn = document.getElementById('addTabBtn') as HTMLButtonElement;
+    this.aboutBtn = document.getElementById('aboutBtn') as HTMLButtonElement;
+    this.aboutOverlay = document.getElementById('aboutOverlay')!;
+    this.aboutCloseBtn = document.getElementById('aboutCloseBtn') as HTMLButtonElement;
+    const aboutVersion = document.getElementById('aboutVersion');
+    if (aboutVersion) aboutVersion.textContent = `v${packageJson.version}`;
     this.editToggleBtn = document.getElementById('editToggleBtn') as HTMLButtonElement;
     this.exportDropdownContainer = document.getElementById('exportDropdownContainer')!;
     this.exportBtn = document.getElementById('exportBtn') as HTMLButtonElement;
@@ -168,6 +181,13 @@ class MDViewerApp {
     this.addTabBtn.addEventListener('click', () => this.promptOpenFile());
     this.emptyOpenBtn.addEventListener('click', () => this.promptOpenFile());
 
+    // About modal
+    this.aboutBtn.addEventListener('click', () => this.openAbout());
+    this.aboutCloseBtn.addEventListener('click', () => this.closeAbout());
+    this.aboutOverlay.addEventListener('click', (e) => {
+      if (e.target === this.aboutOverlay) this.closeAbout();
+    });
+
     // Edit mode toggle button
     this.editToggleBtn.addEventListener('click', () => this.toggleEditMode());
 
@@ -191,6 +211,45 @@ class MDViewerApp {
       if (!this.exportDropdownContainer.contains(e.target as Node)) {
         this.exportDropdownContainer.classList.remove('open');
       }
+    });
+
+    // Open links in the default external browser instead of navigating inside the app
+    document.addEventListener('click', (e) => {
+      if (e.defaultPrevented) return;
+      const target = e.target as HTMLElement | null;
+      const link = target?.closest?.('a[href]') as HTMLAnchorElement | null;
+      if (!link) return;
+
+      const rawHref = link.getAttribute('href');
+      if (!rawHref) return;
+      const href = rawHref.trim();
+      if (!href) return;
+
+      // In-document heading links scroll within the document.
+      if (href.startsWith('#')) {
+        e.preventDefault();
+        const encodedId = href.slice(1);
+        let decodedId = encodedId;
+        try {
+          decodedId = decodeURIComponent(encodedId);
+        } catch (_) {}
+        const destination =
+          document.getElementById(encodedId) || document.getElementById(decodedId);
+        if (destination) destination.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+
+      // External links and mail/phone links go to the system default handler.
+      if (/^(https?:|mailto:|tel:)/i.test(href)) {
+        e.preventDefault();
+        openUrl(href).catch((err) => {
+          console.error('Failed to open external link:', href, err);
+        });
+        return;
+      }
+
+      // Prevent relative/file links from navigating the webview away from the app UI.
+      e.preventDefault();
     });
 
     // Markdown editor input, keydown, and scroll sync
@@ -238,6 +297,27 @@ class MDViewerApp {
           });
         }
       }
+
+      const sourceBtn = target.closest('.mermaid-source-btn') as HTMLButtonElement | null;
+      if (sourceBtn) {
+        const block = sourceBtn.closest('.mermaid-block');
+        if (!block) return;
+        const showingSource = block.classList.toggle('show-source');
+        sourceBtn.setAttribute('aria-pressed', String(showingSource));
+        const title = showingSource ? 'Show diagram' : 'Show Mermaid code';
+        sourceBtn.title = title;
+        sourceBtn.setAttribute('aria-label', title);
+        const label = sourceBtn.querySelector('.source-label');
+        if (label) label.textContent = showingSource ? 'Diagram' : 'Code';
+        return;
+      }
+
+      const fullscreenBtn = target.closest('.mermaid-fullscreen-btn') as HTMLButtonElement | null;
+      if (fullscreenBtn) {
+        const block = fullscreenBtn.closest('.mermaid-block');
+        const svg = block?.querySelector('.mermaid-diagram svg') as SVGSVGElement | null;
+        if (svg) this.diagramLightbox.open(svg);
+      }
     });
 
     // Keyboard shortcuts
@@ -273,6 +353,9 @@ class MDViewerApp {
       } else if (isCtrl && e.key === 'Tab') {
         e.preventDefault();
         this.cycleTabs(e.shiftKey ? -1 : 1);
+      } else if (e.key === 'Escape' && !this.aboutOverlay.classList.contains('hidden')) {
+        e.preventDefault();
+        this.closeAbout();
       } else if (e.key === 'Escape' && this.isSearchOpen) {
         e.preventDefault();
         this.closeSearch();
@@ -406,8 +489,9 @@ class MDViewerApp {
   private async renderMarkdownWithImages(markdown: string, filePath: string): Promise<{ html: string; headings: HeadingItem[] }> {
     const renderRes = this.markdownEngine.render(markdown);
     const resolvedHtml = await this.resolveImages(renderRes.html, filePath);
+    const html = await renderMermaidDiagrams(resolvedHtml, 'dark');
     return {
-      html: resolvedHtml,
+      html,
       headings: renderRes.headings,
     };
   }
@@ -856,6 +940,18 @@ class MDViewerApp {
     });
   }
 
+  private openAbout() {
+    this.closeSearch();
+    this.aboutOverlay.classList.remove('hidden');
+    this.aboutCloseBtn.focus();
+  }
+
+  private closeAbout() {
+    if (this.aboutOverlay.classList.contains('hidden')) return;
+    this.aboutOverlay.classList.add('hidden');
+    this.aboutBtn.focus();
+  }
+
   private toggleSidebar() {
     this.sidebarVisible = !this.sidebarVisible;
     if (this.sidebarVisible) {
@@ -882,6 +978,9 @@ class MDViewerApp {
       await this.saveCurrentFile();
       this.markdownBody.innerHTML = activeTab.renderedHtml;
     }
+
+    // Re-render diagrams for the requested export theme (light PDFs get light diagrams).
+    const exportHtml = await renderMermaidDiagrams(activeTab.renderedHtml, theme);
 
     const defaultName = activeTab.fileName.replace(/\.(md|markdown|txt)$/i, '') + `-${theme}.pdf`;
     const isDark = (theme === 'dark');
@@ -1132,6 +1231,32 @@ class MDViewerApp {
     .copy-code-btn {
       display: none !important;
     }
+    .pdf-render-root .mermaid-block {
+      margin: 16px 0 !important;
+      padding: 14px !important;
+      background-color: ${bg} !important;
+      border: 1px solid ${codeBorder} !important;
+      border-radius: 8px !important;
+      page-break-inside: avoid !important;
+      break-inside: avoid !important;
+    }
+    .pdf-render-root .mermaid-header {
+      display: none !important;
+    }
+    .pdf-render-root .mermaid-diagram {
+      display: block !important;
+      padding: 0 !important;
+      overflow: visible !important;
+      background: transparent !important;
+      text-align: center !important;
+    }
+    .pdf-render-root .mermaid-diagram svg {
+      max-width: 100% !important;
+      height: auto !important;
+    }
+    .pdf-render-root .mermaid-source {
+      display: none !important;
+    }
     /* RTL / Arabic support in PDF */
     .pdf-render-root [dir="rtl"] {
       text-align: right !important;
@@ -1157,7 +1282,7 @@ class MDViewerApp {
 </head>
 <body>
   <div class="pdf-render-root markdown-body">
-    ${activeTab.renderedHtml}
+    ${exportHtml}
   </div>
 </body>
 </html>`;
@@ -1365,8 +1490,12 @@ class MDViewerApp {
     const textNodes: Text[] = [];
     let node: Node | null;
     while ((node = walker.nextNode())) {
-      // Don't search inside code copy buttons or hidden elements
-      if (node.parentElement && !node.parentElement.closest('.code-block-header')) {
+      // Don't search inside code copy buttons, hidden elements, or diagram blocks
+      if (
+        node.parentElement &&
+        !node.parentElement.closest('.code-block-header') &&
+        !node.parentElement.closest('.mermaid-block')
+      ) {
         textNodes.push(node as Text);
       }
     }
