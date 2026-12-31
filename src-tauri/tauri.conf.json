@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "mdpeek",
+  "productName": "lview",
   "version": "0.1.0",
-  "identifier": "com.anas.mdpeek",
+  "identifier": "com.anas.lview",
   "build": {
     "beforeBuildCommand": "npm run build",
     "frontendDist": "../dist"
@@ -11,7 +11,7 @@
     "withGlobalTauri": true,
     "windows": [
       {
-        "title": "MDPeek",
+        "title": "λView",
         "width": 1200,
         "height": 800,
         "minWidth": 600,
@@ -32,6 +32,20 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "category": "Utility",
+    "shortDescription": "Fast, lightweight Markdown viewer and editor",
+    "longDescription": "λView is a fast, lightweight desktop Markdown viewer, editor, and PDF exporter built with Tauri, Rust, and TypeScript.",
+    "copyright": "Copyright © 2026 Anas",
+    "publisher": "Anas",
+    "homepage": "https://github.com/ANAS-999/lview",
+    "linux": {
+      "deb": {
+        "desktopTemplate": "linux/lview.desktop"
+      },
+      "rpm": {
+        "desktopTemplate": "linux/lview.desktop"
+      }
+    }
   }
 }

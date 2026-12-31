@@ -1,2 +1,0 @@
-- Add 70% width button
-- Open new window each time or tabs

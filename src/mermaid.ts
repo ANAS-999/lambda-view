@@ -1,3 +1,5 @@
+import type { MermaidVariableOverrides } from './theme';
+
 export type MermaidTheme = 'dark' | 'light';
 
 type MermaidApi = (typeof import('mermaid'))['default'];
@@ -5,44 +7,156 @@ type MermaidApi = (typeof import('mermaid'))['default'];
 const MERMAID_FONT_FAMILY =
   "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans Arabic', 'Tajawal', sans-serif";
 
-const THEME_VARIABLES: Record<MermaidTheme, Record<string, string>> = {
+const THEME_VARIABLES: Record<MermaidTheme, Record<string, string | number | boolean>> = {
   dark: {
+    darkMode: true,
     background: '#1A1A1A',
-    mainBkg: '#1F1F1F',
-    primaryColor: '#1E293B',
-    primaryTextColor: '#EDEDED',
+    primaryColor: '#153247',
+    primaryTextColor: '#F1F5F9',
     primaryBorderColor: '#38BDF8',
-    lineColor: '#8E8E8E',
-    secondaryColor: '#172554',
+    secondaryColor: '#1E293B',
     secondaryTextColor: '#E2E8F0',
-    secondaryBorderColor: '#38BDF8',
-    tertiaryColor: '#141414',
-    tertiaryTextColor: '#D4D4D4',
-    textColor: '#D4D4D4',
+    secondaryBorderColor: '#64748B',
+    tertiaryColor: '#1A1A1A',
+    tertiaryTextColor: '#CBD5E1',
+    tertiaryBorderColor: '#334155',
+    mainBkg: '#153247',
     nodeBorder: '#38BDF8',
-    clusterBkg: '#141414',
-    clusterBorder: '#2A2A2A',
+    nodeTextColor: '#F1F5F9',
+    lineColor: '#7DD3FC',
+    defaultLinkColor: '#7DD3FC',
+    arrowheadColor: '#7DD3FC',
+    textColor: '#E2E8F0',
+    titleColor: '#F8FAFC',
     edgeLabelBackground: '#1A1A1A',
+    clusterBkg: '#111827',
+    clusterBorder: '#334155',
+    noteBkgColor: '#2A2413',
+    noteTextColor: '#FDE68A',
+    noteBorderColor: '#A16207',
+    errorBkgColor: '#2C1616',
+    errorTextColor: '#FCA5A5',
+    actorBkg: '#153247',
+    actorBorder: '#38BDF8',
+    actorTextColor: '#F1F5F9',
+    actorLineColor: '#64748B',
+    signalColor: '#7DD3FC',
+    signalTextColor: '#E2E8F0',
+    labelBoxBkgColor: '#1E293B',
+    labelBoxBorderColor: '#38BDF8',
+    labelTextColor: '#E2E8F0',
+    loopTextColor: '#CBD5E1',
+    activationBkgColor: '#1E3A5F',
+    activationBorderColor: '#38BDF8',
+    sequenceNumberColor: '#0F172A',
+    rowBkg: '#153247',
+    rowAltBkg: '#0F2536',
+    rowOdd: '#153247',
+    rowEven: '#0F2536',
+    nestedBkg: '#111827',
+    mutedBkg: '#1E293B',
+    mutedBorder: '#334155',
+    calloutBkg: '#1E293B',
+    calloutTextColor: '#E2E8F0',
+    calloutBorder: '#38BDF8',
+    badgeBkg: '#1E293B',
+    badgeTextColor: '#E2E8F0',
+    linkLabelBkg: '#1A1A1A',
+    embedBkg: '#1A1A1A',
+    canvasBkg: '#1A1A1A',
+    canvasLineColor: '#7DD3FC',
+    canvasTextColor: '#F1F5F9',
+    canvasItemBkg: '#153247',
+    canvasItemBkg3: '#1A1A1A',
+    canvasNodeBkg: '#153247',
+    guideLineColor: '#7DD3FC',
+    headingTextColor: '#F8FAFC',
+    seriesTextColor: '#E2E8F0',
     fontFamily: MERMAID_FONT_FAMILY,
+    fontSize: '15px',
+    strokeWidth: 1.5,
+    clusterStrokeWidth: 1.2,
+    radius: 8,
+    nodePaddingX: 18,
+    nodePaddingY: 12,
+    spacing1: 5,
+    spacing2: 10,
+    spacing3: 16,
   },
   light: {
+    darkMode: false,
     background: '#FFFFFF',
-    mainBkg: '#F8FAFC',
     primaryColor: '#E0F2FE',
     primaryTextColor: '#0F172A',
     primaryBorderColor: '#0284C7',
-    lineColor: '#475569',
     secondaryColor: '#F1F5F9',
     secondaryTextColor: '#1E293B',
-    secondaryBorderColor: '#0284C7',
+    secondaryBorderColor: '#64748B',
     tertiaryColor: '#F8FAFC',
-    tertiaryTextColor: '#1F2937',
-    textColor: '#1F2937',
+    tertiaryTextColor: '#334155',
+    tertiaryBorderColor: '#CBD5E1',
+    mainBkg: '#E0F2FE',
     nodeBorder: '#0284C7',
+    nodeTextColor: '#0F172A',
+    lineColor: '#0369A1',
+    defaultLinkColor: '#0369A1',
+    arrowheadColor: '#0369A1',
+    textColor: '#334155',
+    titleColor: '#0F172A',
+    edgeLabelBackground: '#FFFFFF',
     clusterBkg: '#F8FAFC',
     clusterBorder: '#CBD5E1',
-    edgeLabelBackground: '#FFFFFF',
+    noteBkgColor: '#FEFCE8',
+    noteTextColor: '#713F12',
+    noteBorderColor: '#EAB308',
+    errorBkgColor: '#FEF2F2',
+    errorTextColor: '#991B1B',
+    actorBkg: '#E0F2FE',
+    actorBorder: '#0284C7',
+    actorTextColor: '#0F172A',
+    actorLineColor: '#64748B',
+    signalColor: '#0369A1',
+    signalTextColor: '#1E293B',
+    labelBoxBkgColor: '#F1F5F9',
+    labelBoxBorderColor: '#0284C7',
+    labelTextColor: '#1E293B',
+    loopTextColor: '#334155',
+    activationBkgColor: '#BAE6FD',
+    activationBorderColor: '#0284C7',
+    sequenceNumberColor: '#FFFFFF',
+    rowBkg: '#F8FAFC',
+    rowAltBkg: '#E0F2FE',
+    rowOdd: '#F8FAFC',
+    rowEven: '#E0F2FE',
+    nestedBkg: '#F8FAFC',
+    mutedBkg: '#F1F5F9',
+    mutedBorder: '#CBD5E1',
+    calloutBkg: '#E0F2FE',
+    calloutTextColor: '#0F172A',
+    calloutBorder: '#0284C7',
+    badgeBkg: '#F1F5F9',
+    badgeTextColor: '#1E293B',
+    linkLabelBkg: '#FFFFFF',
+    embedBkg: '#FFFFFF',
+    canvasBkg: '#FFFFFF',
+    canvasLineColor: '#0369A1',
+    canvasTextColor: '#0F172A',
+    canvasItemBkg: '#E0F2FE',
+    canvasItemBkg3: '#F8FAFC',
+    canvasNodeBkg: '#E0F2FE',
+    guideLineColor: '#0369A1',
+    headingTextColor: '#0F172A',
+    seriesTextColor: '#334155',
     fontFamily: MERMAID_FONT_FAMILY,
+    fontSize: '15px',
+    strokeWidth: 1.5,
+    clusterStrokeWidth: 1.2,
+    radius: 8,
+    nodePaddingX: 18,
+    nodePaddingY: 12,
+    spacing1: 5,
+    spacing2: 10,
+    spacing3: 16,
   },
 };
 
@@ -89,16 +203,53 @@ function cleanupTemporaryNodes(id: string): void {
 
 async function renderSingleDiagram(
   source: string,
-  theme: MermaidTheme
+  theme: MermaidTheme,
+  overrides?: MermaidVariableOverrides
 ): Promise<{ ok: true; svg: string } | { ok: false; error: string }> {
   const mermaid = await getMermaid();
   const id = `mermaid-svg-${++renderCounter}`;
+  const themeVariables: Record<string, string | number | boolean> = overrides
+    ? { ...THEME_VARIABLES[theme], ...overrides }
+    : THEME_VARIABLES[theme];
 
   try {
     const result = await mermaid.render(id, source, {
       config: {
-        theme: theme === 'light' ? 'default' : 'dark',
-        themeVariables: THEME_VARIABLES[theme],
+        theme: 'base',
+        themeVariables,
+        look: 'classic',
+        fontSize: 15,
+        flowchart: {
+          curve: 'basis',
+          padding: 14,
+          nodeSpacing: 48,
+          rankSpacing: 54,
+          diagramPadding: 12,
+        },
+        sequence: {
+          actorMargin: 56,
+          messageMargin: 38,
+          boxMargin: 12,
+          boxTextMargin: 6,
+          noteMargin: 12,
+          mirrorActors: false,
+          useMaxWidth: true,
+        },
+        class: {
+          padding: 14,
+          useMaxWidth: true,
+        },
+        state: {
+          padding: 12,
+          useMaxWidth: true,
+        },
+        er: {
+          diagramPadding: 16,
+          entityPadding: 14,
+          minEntityWidth: 100,
+          minEntityHeight: 60,
+          useMaxWidth: true,
+        },
       },
     });
     cleanupTemporaryNodes(id);
@@ -126,7 +277,12 @@ function buildErrorMarkup(message: string): string {
   </div>`;
 }
 
-async function processHtml(html: string, theme: MermaidTheme): Promise<string> {
+async function processHtml(
+  html: string,
+  theme: MermaidTheme,
+  overrides?: MermaidVariableOverrides,
+  cacheKey?: string
+): Promise<string> {
   const parser = new DOMParser();
   const doc = parser.parseFromString(html, 'text/html');
   const diagrams = Array.from(
@@ -134,11 +290,13 @@ async function processHtml(html: string, theme: MermaidTheme): Promise<string> {
   );
   if (diagrams.length === 0) return html;
 
+  const renderKey = cacheKey ?? theme;
   let changed = false;
 
   for (const diagram of diagrams) {
     if (
       diagram.getAttribute('data-rendered-theme') === theme &&
+      diagram.getAttribute('data-rendered-key') === renderKey &&
       diagram.querySelector('svg')
     ) {
       continue;
@@ -155,17 +313,19 @@ async function processHtml(html: string, theme: MermaidTheme): Promise<string> {
     }
 
     const block = diagram.closest('.mermaid-block');
-    const result = await renderSingleDiagram(source, theme);
+    const result = await renderSingleDiagram(source, theme, overrides);
 
     if (result.ok) {
       diagram.innerHTML = result.svg;
       diagram.setAttribute('data-rendered-theme', theme);
+      diagram.setAttribute('data-rendered-key', renderKey);
       diagram.classList.add('mermaid-rendered');
       diagram.classList.remove('mermaid-error-state');
       block?.classList.remove('mermaid-error-state');
     } else {
       diagram.innerHTML = buildErrorMarkup(result.error);
       diagram.setAttribute('data-rendered-theme', `${theme}:error`);
+      diagram.setAttribute('data-rendered-key', renderKey);
       diagram.classList.add('mermaid-error-state');
       block?.classList.add('mermaid-error-state');
     }
@@ -183,7 +343,9 @@ async function processHtml(html: string, theme: MermaidTheme): Promise<string> {
  */
 export function renderMermaidDiagrams(
   html: string,
-  theme: MermaidTheme = 'dark'
+  theme: MermaidTheme = 'dark',
+  overrides?: MermaidVariableOverrides,
+  cacheKey?: string
 ): Promise<string> {
   if (!html.includes('mermaid-diagram')) {
     return Promise.resolve(html);
@@ -191,7 +353,7 @@ export function renderMermaidDiagrams(
 
   // Serialize rendering because Mermaid keeps shared configuration state and
   // concurrent calls with different themes could interfere with each other.
-  const task = () => processHtml(html, theme);
+  const task = () => processHtml(html, theme, overrides, cacheKey);
   const run = renderQueue.then(task, task);
   renderQueue = run.catch(() => {});
   return run;

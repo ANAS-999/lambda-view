@@ -1,0 +1,10 @@
+[Desktop Entry]
+Categories={{categories}}
+Comment={{comment}}
+Exec={{exec}}
+StartupWMClass=lview
+Icon={{icon}}
+Name=λView
+Terminal=false
+Type=Application
+MimeType=text/markdown;text/x-markdown;

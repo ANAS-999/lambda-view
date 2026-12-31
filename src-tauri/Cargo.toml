@@ -1,12 +1,14 @@
 [package]
-name = "mdpeek"
+name = "lview"
 version = "0.1.0"
-description = "A fast, lightweight, read-only desktop Markdown viewer"
+description = "A fast, lightweight desktop Markdown viewer, editor, and PDF exporter"
 authors = ["Anas"]
+license = "MIT"
+repository = "https://github.com/ANAS-999/lview"
 edition = "2021"
 
 [lib]
-name = "mdpeek_lib"
+name = "lview_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

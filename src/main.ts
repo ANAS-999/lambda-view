@@ -1,13 +1,19 @@
 import './style.css';
 import katexCss from 'katex/dist/katex.min.css?raw';
-import githubDarkCss from 'highlight.js/styles/github-dark.css?raw';
-import githubLightCss from 'highlight.js/styles/github.css?raw';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { MarkdownEngine, HeadingItem, isRtlText } from './markdown';
 import { renderMermaidDiagrams } from './mermaid';
 import { DiagramLightbox } from './lightbox';
+import {
+  applyThemeToDocument,
+  buildAppTheme,
+  buildPdfPalette,
+  getHighlightCss,
+  parseDmsTheme,
+} from './theme';
+import type { AppTheme, ParsedDmsTheme } from './theme';
 import packageJson from '../package.json';
 
 interface HistoryEntry {
@@ -46,6 +52,9 @@ class MDViewerApp {
   private activeTabId: string | null = null;
   private sidebarVisible = false;
   private zoomLevel = 1.0;
+  private dmsTheme: ParsedDmsTheme | null = null;
+  private activeTheme: AppTheme = buildAppTheme(null);
+  private themeRenderVersion = 0;
 
   // Search state
   private isSearchOpen = false;
@@ -57,10 +66,10 @@ class MDViewerApp {
   private autoSaveTimer: any = null;
   private isUndoRedoing = false;
   private lastSnapshotText = '';
+  private copyFeedbackTimers = new WeakMap<HTMLButtonElement, number>();
 
   // DOM elements
   private tabsScrollArea!: HTMLElement;
-  private creatorBadge!: HTMLElement;
   private addTabBtn!: HTMLButtonElement;
   private aboutBtn!: HTMLButtonElement;
   private aboutOverlay!: HTMLElement;
@@ -77,7 +86,9 @@ class MDViewerApp {
   private markdownBody!: HTMLElement;
   private editorContainer!: HTMLElement;
   private editorLineNumbers!: HTMLElement;
-  private editorMirror!: HTMLElement;
+  private editorHighlight!: HTMLElement;
+  private editorStats!: HTMLElement;
+  private currentEditorLine = 0;
   private markdownEditor!: HTMLTextAreaElement;
   private saveStatusIndicator!: HTMLElement;
   private emptyStateContainer!: HTMLElement;
@@ -92,6 +103,7 @@ class MDViewerApp {
   private searchCloseBtn!: HTMLButtonElement;
 
   constructor() {
+    applyThemeToDocument(this.activeTheme);
     this.initDOM();
     this.bindEvents();
     this.initTauri();
@@ -99,7 +111,6 @@ class MDViewerApp {
 
   private initDOM() {
     this.tabsScrollArea = document.getElementById('tabsScrollArea')!;
-    this.creatorBadge = document.getElementById('creatorBadge')!;
     this.addTabBtn = document.getElementById('addTabBtn') as HTMLButtonElement;
     this.aboutBtn = document.getElementById('aboutBtn') as HTMLButtonElement;
     this.aboutOverlay = document.getElementById('aboutOverlay')!;
@@ -118,7 +129,8 @@ class MDViewerApp {
     this.markdownBody = document.getElementById('markdownBody')!;
     this.editorContainer = document.getElementById('editorContainer')!;
     this.editorLineNumbers = document.getElementById('editorLineNumbers')!;
-    this.editorMirror = document.getElementById('editorMirror')!;
+    this.editorHighlight = document.getElementById('editorHighlight')!;
+    this.editorStats = document.getElementById('editorStats')!;
     this.markdownEditor = document.getElementById('markdownEditor') as HTMLTextAreaElement;
     this.saveStatusIndicator = document.getElementById('saveStatusIndicator')!;
     this.emptyStateContainer = document.getElementById('emptyStateContainer')!;
@@ -145,7 +157,24 @@ class MDViewerApp {
       }
     });
 
-    // 3. Process initial command-line arguments
+    // 3. Follow live DankMaterialShell palette changes
+    try {
+      await listen<unknown>('dms-theme-changed', (event) => {
+        this.applyDmsTheme(event.payload);
+      });
+    } catch (err) {
+      console.warn('DMS theme watcher unavailable:', err);
+    }
+
+    // 4. Load the current DMS palette (when present) before rendering content
+    try {
+      const rawTheme = await invoke<unknown>('get_dms_theme');
+      this.applyDmsTheme(rawTheme, false);
+    } catch (err) {
+      console.warn('DMS theme unavailable, keeping default theme:', err);
+    }
+
+    // 5. Process initial command-line arguments
     try {
       const initialFiles = await invoke<string[]>('get_initial_files');
       if (initialFiles && initialFiles.length > 0) {
@@ -164,6 +193,101 @@ class MDViewerApp {
         setTimeout(() => this.hideSplash(), 120);
       });
     }
+  }
+
+  private applyDmsTheme(rawTheme: unknown, rerender = true) {
+    this.dmsTheme = parseDmsTheme(rawTheme);
+    this.activeTheme = buildAppTheme(this.dmsTheme);
+    applyThemeToDocument(this.activeTheme);
+    if (rerender) {
+      void this.refreshMermaidForTheme();
+    }
+  }
+
+  private async refreshMermaidForTheme() {
+    if (this.tabs.length === 0) return;
+    const version = ++this.themeRenderVersion;
+    const theme = this.activeTheme;
+    const results = await Promise.all(
+      this.tabs.map(async (tab) => ({
+        tab,
+        html: await renderMermaidDiagrams(
+          tab.renderedHtml,
+          theme.mode,
+          theme.mermaidVariables,
+          theme.mermaidCacheKey
+        ),
+      }))
+    );
+    if (version !== this.themeRenderVersion) return;
+
+    let activeChanged = false;
+    for (const { tab, html } of results) {
+      if (tab.renderedHtml !== html) {
+        tab.renderedHtml = html;
+        if (tab.id === this.activeTabId) activeChanged = true;
+      }
+    }
+
+    const activeTab = this.getActiveTab();
+    if (activeChanged && activeTab && !this.isEditMode) {
+      const scrollTop = this.readingCanvas.scrollTop;
+      this.markdownBody.innerHTML = activeTab.renderedHtml;
+      this.readingCanvas.scrollTop = scrollTop;
+      this.updateScrollSpy();
+    }
+  }
+
+  private copyToClipboard(text: string): Promise<boolean> {
+    // WebKitGTK handles the synchronous copy command reliably inside a click
+    // gesture; the async Clipboard API is used as a fallback.
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('aria-hidden', 'true');
+    textarea.style.position = 'fixed';
+    textarea.style.top = '-9999px';
+    textarea.style.left = '-9999px';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.focus();
+    textarea.select();
+    textarea.setSelectionRange(0, text.length);
+
+    let copied = false;
+    try {
+      copied = document.execCommand('copy');
+    } catch {
+      copied = false;
+    }
+    textarea.remove();
+
+    if (copied) return Promise.resolve(true);
+    if (navigator.clipboard?.writeText) {
+      return navigator.clipboard
+        .writeText(text)
+        .then(() => true)
+        .catch(() => false);
+    }
+    return Promise.resolve(false);
+  }
+
+  private showCopyFeedback(button: HTMLButtonElement, copied: boolean) {
+    const label = button.querySelector('.copy-label');
+    const existingTimer = this.copyFeedbackTimers.get(button);
+    if (existingTimer !== undefined) {
+      window.clearTimeout(existingTimer);
+    }
+
+    button.classList.toggle('copied', copied);
+    button.classList.toggle('copy-failed', !copied);
+    if (label) label.textContent = copied ? 'Copied!' : 'Copy failed';
+
+    const timer = window.setTimeout(() => {
+      button.classList.remove('copied', 'copy-failed');
+      if (label) label.textContent = 'Copy';
+      this.copyFeedbackTimers.delete(button);
+    }, 1500);
+    this.copyFeedbackTimers.set(button, timer);
   }
 
   private hideSplash() {
@@ -259,9 +383,29 @@ class MDViewerApp {
       if (this.editorLineNumbers) {
         this.editorLineNumbers.scrollTop = this.markdownEditor.scrollTop;
       }
+      if (this.editorHighlight) {
+        this.editorHighlight.scrollTop = this.markdownEditor.scrollTop;
+      }
     });
-    this.editorLineNumbers.addEventListener('click', () => {
-      this.markdownEditor.focus();
+    ['keyup', 'click', 'select', 'focus'].forEach((eventName) => {
+      this.markdownEditor.addEventListener(eventName, () => this.updateActiveEditorLine());
+    });
+    this.editorLineNumbers.addEventListener('click', (e) => {
+      const target = (e.target as HTMLElement).closest('div');
+      if (target && target.parentElement === this.editorLineNumbers) {
+        const index = Array.prototype.indexOf.call(this.editorLineNumbers.children, target);
+        const lines = this.markdownEditor.value.split('\n');
+        let pos = 0;
+        for (let i = 0; i < index && i < lines.length; i++) {
+          pos += lines[i].length + 1;
+        }
+        pos = Math.min(pos + (lines[index]?.length ?? 0), this.markdownEditor.value.length);
+        this.markdownEditor.focus();
+        this.markdownEditor.setSelectionRange(pos, pos);
+        this.updateActiveEditorLine();
+      } else {
+        this.markdownEditor.focus();
+      }
     });
 
     window.addEventListener('resize', () => {
@@ -286,16 +430,11 @@ class MDViewerApp {
         const encoded = copyBtn.getAttribute('data-code');
         if (encoded) {
           const code = decodeURIComponent(encoded);
-          navigator.clipboard.writeText(code).then(() => {
-            const label = copyBtn.querySelector('.copy-label');
-            if (label) label.textContent = 'Copied!';
-            copyBtn.classList.add('copied');
-            setTimeout(() => {
-              if (label) label.textContent = 'Copy';
-              copyBtn.classList.remove('copied');
-            }, 1500);
+          void this.copyToClipboard(code).then((copied) => {
+            this.showCopyFeedback(copyBtn, copied);
           });
         }
+        return;
       }
 
       const sourceBtn = target.closest('.mermaid-source-btn') as HTMLButtonElement | null;
@@ -322,9 +461,16 @@ class MDViewerApp {
 
     // Keyboard shortcuts
     window.addEventListener('keydown', (e) => {
+      if (e.defaultPrevented) return;
       const isCtrl = e.ctrlKey || e.metaKey;
 
-      if (isCtrl && e.key.toLowerCase() === 'o') {
+      if (isCtrl && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        if (this.getActiveTab()) {
+          clearTimeout(this.autoSaveTimer);
+          this.saveCurrentFile();
+        }
+      } else if (isCtrl && e.key.toLowerCase() === 'o') {
         e.preventDefault();
         this.promptOpenFile();
       } else if (isCtrl && e.key.toLowerCase() === 'w') {
@@ -489,7 +635,13 @@ class MDViewerApp {
   private async renderMarkdownWithImages(markdown: string, filePath: string): Promise<{ html: string; headings: HeadingItem[] }> {
     const renderRes = this.markdownEngine.render(markdown);
     const resolvedHtml = await this.resolveImages(renderRes.html, filePath);
-    const html = await renderMermaidDiagrams(resolvedHtml, 'dark');
+    const theme = this.activeTheme;
+    const html = await renderMermaidDiagrams(
+      resolvedHtml,
+      theme.mode,
+      theme.mermaidVariables,
+      theme.mermaidCacheKey
+    );
     return {
       html,
       headings: renderRes.headings,
@@ -656,6 +808,13 @@ class MDViewerApp {
   private handleEditorKeyDown(e: KeyboardEvent) {
     const isCtrl = e.ctrlKey || e.metaKey;
 
+    if (isCtrl && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      clearTimeout(this.autoSaveTimer);
+      this.saveCurrentFile();
+      return;
+    }
+
     if (isCtrl && e.shiftKey && e.key.toLowerCase() === 'z') {
       e.preventDefault();
       this.redo();
@@ -665,27 +824,177 @@ class MDViewerApp {
     } else if (isCtrl && e.key.toLowerCase() === 'y') {
       e.preventDefault();
       this.redo();
-    } else if (e.key === 'Tab' && !isCtrl) {
+    } else if (e.key === 'Tab' && !isCtrl && !e.altKey) {
       e.preventDefault();
-      this.insertTab();
+      if (e.shiftKey) {
+        this.outdentSelection();
+      } else {
+        this.indentSelection();
+      }
+    } else if (e.key === 'Enter' && !isCtrl && !e.shiftKey && !e.altKey) {
+      if (this.handleEditorEnter()) {
+        e.preventDefault();
+      }
     }
   }
 
-  private insertTab() {
-    const activeTab = this.getActiveTab();
-    if (!activeTab) return;
+  private getEditorLineRange(): { start: number; end: number } {
+    const value = this.markdownEditor.value;
+    const selectionStart = this.markdownEditor.selectionStart;
+    const selectionEnd = this.markdownEditor.selectionEnd;
+    const start = value.lastIndexOf('\n', selectionStart - 1) + 1;
+    let end: number;
+    if (selectionEnd > selectionStart && value[selectionEnd - 1] === '\n') {
+      end = selectionEnd - 1;
+    } else {
+      end = value.indexOf('\n', selectionEnd);
+      if (end === -1) end = value.length;
+    }
+    return { start, end };
+  }
+
+  private indentSelection() {
+    const editor = this.markdownEditor;
+    const value = editor.value;
+    const start = editor.selectionStart;
+    const end = editor.selectionEnd;
+
+    if (start === end) {
+      this.pushUndoSnapshot();
+      editor.value = value.slice(0, start) + '  ' + value.slice(end);
+      editor.selectionStart = editor.selectionEnd = start + 2;
+      this.updateLineNumbers();
+      this.triggerAutoSave();
+      return;
+    }
+
+    const range = this.getEditorLineRange();
+    const block = value.slice(range.start, range.end);
+    const updated = block
+      .split('\n')
+      .map((line) => (line.length > 0 ? '  ' + line : line))
+      .join('\n');
+    if (updated === block) return;
 
     this.pushUndoSnapshot();
-
-    const start = this.markdownEditor.selectionStart;
-    const end = this.markdownEditor.selectionEnd;
-    const val = this.markdownEditor.value;
-
-    this.markdownEditor.value = val.substring(0, start) + '  ' + val.substring(end);
-    this.markdownEditor.selectionStart = this.markdownEditor.selectionEnd = start + 2;
-
+    editor.value = value.slice(0, range.start) + updated + value.slice(range.end);
+    editor.setSelectionRange(range.start, range.start + updated.length);
     this.updateLineNumbers();
     this.triggerAutoSave();
+  }
+
+  private outdentSelection() {
+    const editor = this.markdownEditor;
+    const value = editor.value;
+    const range = this.getEditorLineRange();
+    const block = value.slice(range.start, range.end);
+    let changed = false;
+    const updated = block
+      .split('\n')
+      .map((line) => {
+        if (line.startsWith('\t')) {
+          changed = true;
+          return line.slice(1);
+        }
+        if (line.startsWith('  ')) {
+          changed = true;
+          return line.slice(2);
+        }
+        if (line.startsWith(' ')) {
+          changed = true;
+          return line.slice(1);
+        }
+        return line;
+      })
+      .join('\n');
+    if (!changed) return;
+
+    this.pushUndoSnapshot();
+    editor.value = value.slice(0, range.start) + updated + value.slice(range.end);
+    editor.setSelectionRange(range.start, range.start + updated.length);
+    this.updateLineNumbers();
+    this.triggerAutoSave();
+  }
+
+  private handleEditorEnter(): boolean {
+    const editor = this.markdownEditor;
+    const start = editor.selectionStart;
+    const end = editor.selectionEnd;
+    if (start !== end) return false;
+
+    const value = editor.value;
+    const lineStart = value.lastIndexOf('\n', start - 1) + 1;
+    const lineBeforeCaret = value.slice(lineStart, start);
+
+    // Lists: -, *, +, 1., 1)
+    const listMatch = lineBeforeCaret.match(/^(\s*)([-*+]|\d+[.)])(\s+)(\[[ xX]\]\s+)?(.*)$/);
+    if (listMatch) {
+      const indent = listMatch[1];
+      const marker = listMatch[2];
+      const space = listMatch[3];
+      const task = listMatch[4] ?? '';
+      const content = listMatch[5] ?? '';
+
+      if (content.trim() === '') {
+        this.pushUndoSnapshot();
+        editor.value = value.slice(0, lineStart) + value.slice(start);
+        editor.selectionStart = editor.selectionEnd = lineStart;
+        this.updateLineNumbers();
+        this.triggerAutoSave();
+        return true;
+      }
+
+      let nextMarker = marker;
+      if (/^\d/.test(marker)) {
+        const delimiter = marker.slice(-1);
+        const number = parseInt(marker.slice(0, -1), 10);
+        nextMarker = `${number + 1}${delimiter}`;
+      }
+      const nextTask = task ? '[ ] ' : '';
+      const insertion = `\n${indent}${nextMarker}${space}${nextTask}`;
+      this.pushUndoSnapshot();
+      editor.value = value.slice(0, start) + insertion + value.slice(end);
+      editor.selectionStart = editor.selectionEnd = start + insertion.length;
+      this.updateLineNumbers();
+      this.triggerAutoSave();
+      return true;
+    }
+
+    // Blockquotes
+    const quoteMatch = lineBeforeCaret.match(/^(\s*(?:>\s?)+)(.*)$/);
+    if (quoteMatch) {
+      const prefix = quoteMatch[1];
+      const content = quoteMatch[2];
+      if (content.trim() === '') {
+        this.pushUndoSnapshot();
+        editor.value = value.slice(0, lineStart) + value.slice(start);
+        editor.selectionStart = editor.selectionEnd = lineStart;
+        this.updateLineNumbers();
+        this.triggerAutoSave();
+        return true;
+      }
+      const insertion = `\n${prefix}`;
+      this.pushUndoSnapshot();
+      editor.value = value.slice(0, start) + insertion + value.slice(end);
+      editor.selectionStart = editor.selectionEnd = start + insertion.length;
+      this.updateLineNumbers();
+      this.triggerAutoSave();
+      return true;
+    }
+
+    // Preserve leading indentation for nested code or continuation lines
+    const indentMatch = lineBeforeCaret.match(/^(\s+)(?=\S)/);
+    if (indentMatch) {
+      const insertion = `\n${indentMatch[1]}`;
+      this.pushUndoSnapshot();
+      editor.value = value.slice(0, start) + insertion + value.slice(end);
+      editor.selectionStart = editor.selectionEnd = start + insertion.length;
+      this.updateLineNumbers();
+      this.triggerAutoSave();
+      return true;
+    }
+
+    return false;
   }
 
   private pushUndoSnapshot() {
@@ -768,7 +1077,7 @@ class MDViewerApp {
     } catch (err) {
       console.error('Error auto-saving file:', err);
       this.saveStatusIndicator.textContent = 'Save error';
-      this.saveStatusIndicator.className = 'save-status';
+      this.saveStatusIndicator.className = 'save-status error';
     }
   }
 
@@ -816,48 +1125,202 @@ class MDViewerApp {
     this.triggerAutoSave();
   }
 
-  private updateLineNumbers() {
-    if (!this.editorLineNumbers) return;
+  private escapeHtml(text: string): string {
+    return text
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
 
-    if (this.editorMirror) {
-      const editorWidth = this.markdownEditor.clientWidth - 36;
-      if (editorWidth > 0) {
-        this.editorMirror.style.width = editorWidth + 'px';
-      }
+  private getEditorCursorLine(): number {
+    const value = this.markdownEditor.value;
+    const pos = this.markdownEditor.selectionStart ?? 0;
+    let line = 0;
+    for (let i = 0; i < pos && i < value.length; i++) {
+      if (value.charCodeAt(i) === 10) line++;
+    }
+    return line;
+  }
 
-      const lines = this.markdownEditor.value.split('\n');
-      const count = Math.max(1, lines.length);
+  private highlightMarkdownLine(line: string): string {
+    if (line.length === 0) return '';
 
-      let mirrorHtml = '';
-      for (let i = 0; i < count; i++) {
-        const lineText = lines[i] || '';
-        const escaped = lineText
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;') || '&nbsp;';
-        mirrorHtml += `<div>${escaped}</div>`;
-      }
-      this.editorMirror.innerHTML = mirrorHtml;
-
-      const mirrorDivs = this.editorMirror.children;
-      let numbersHtml = '';
-      for (let i = 0; i < count; i++) {
-        const h = mirrorDivs[i] ? (mirrorDivs[i] as HTMLElement).offsetHeight : 21.6;
-        numbersHtml += `<div style="height: ${h}px">${i + 1}</div>`;
-      }
-
-      this.editorLineNumbers.innerHTML = numbersHtml;
-    } else {
-      const lines = this.markdownEditor.value.split('\n');
-      const count = Math.max(1, lines.length);
-      let html = '';
-      for (let i = 1; i <= count; i++) {
-        html += `<div>${i}</div>`;
-      }
-      this.editorLineNumbers.innerHTML = html;
+    if (/^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/.test(line)) {
+      return `<span class="md-hr">${this.escapeHtml(line)}</span>`;
     }
 
+    const heading = line.match(/^(\s{0,3}#{1,6})(\s+)(.*)$/);
+    if (heading) {
+      return `<span class="md-heading-marker">${this.escapeHtml(heading[1])}</span>${heading[2]}<span class="md-heading">${this.highlightInline(heading[3])}</span>`;
+    }
+
+    const quote = line.match(/^(\s*(?:>\s?)+)(.*)$/);
+    if (quote) {
+      return `<span class="md-quote">${this.escapeHtml(quote[1])}${this.highlightInline(quote[2])}</span>`;
+    }
+
+    const list = line.match(/^(\s*)([-*+]|\d+[.)])(\s+)(.*)$/);
+    if (list) {
+      const [, indent, marker, space, rest] = list;
+      const task = rest.match(/^(\[[ xX]\])(\s+)(.*)$/);
+      if (task) {
+        return `${indent}<span class="md-list-marker">${this.escapeHtml(marker)}</span>${space}<span class="md-task-marker">${this.escapeHtml(task[1])}</span>${task[2]}${this.highlightInline(task[3])}`;
+      }
+      return `${indent}<span class="md-list-marker">${this.escapeHtml(marker)}</span>${space}${this.highlightInline(rest)}`;
+    }
+
+    return this.highlightInline(line);
+  }
+
+  private highlightInline(text: string): string {
+    const tokens: string[] = [];
+    const stash = (html: string): string => {
+      tokens.push(html);
+      return `\u0000${tokens.length - 1}\u0000`;
+    };
+
+    let out = this.escapeHtml(text);
+
+    out = out.replace(/(`+)([^`]+?)\1/g, (match) =>
+      stash(`<span class="md-code">${match}</span>`)
+    );
+
+    out = out.replace(/(!?\[[^\]]*\]\([^)]*\))/g, (match) =>
+      stash(`<span class="md-link">${match}</span>`)
+    );
+
+    out = out.replace(/~~(?=\S)(.+?)(?<=\S)~~/g, (match) =>
+      stash(`<span class="md-strike">${match}</span>`)
+    );
+
+    out = out.replace(/(\*\*|__)(?=\S)(.+?)(?<=\S)\1/g, (match) =>
+      stash(`<span class="md-strong">${match}</span>`)
+    );
+
+    out = out.replace(
+      /(?:\*(?=\S)([^*\n]+?)(?<=\S)\*|(?<![\w])_(?=\S)([^_\n]+?)(?<=\S)_(?![\w]))/g,
+      (match) => stash(`<span class="md-em">${match}</span>`)
+    );
+
+    let result = out;
+    let previous = '';
+    while (result !== previous) {
+      previous = result;
+      result = result.replace(/\u0000(\d+)\u0000/g, (_m, index: string) => tokens[Number(index)] ?? '');
+    }
+    return result;
+  }
+
+  private updateEditorHighlight() {
+    if (!this.editorHighlight) return;
+    const editor = this.markdownEditor;
+    const width = editor.clientWidth;
+    if (width > 0) {
+      this.editorHighlight.style.width = `${width}px`;
+    }
+
+    const lines = editor.value.split('\n');
+    const activeLine = this.getEditorCursorLine();
+    this.currentEditorLine = activeLine;
+
+    let inFence = false;
+    let fenceChar = '';
+    let fenceLength = 0;
+    let html = '';
+
+    for (let i = 0; i < lines.length; i++) {
+      const rawLine = lines[i] ?? '';
+      const fenceMatch = rawLine.match(/^\s{0,3}(`{3,}|~{3,})/);
+      let content: string;
+      let codeClass = '';
+
+      if (fenceMatch) {
+        const marker = fenceMatch[1];
+        if (!inFence) {
+          inFence = true;
+          fenceChar = marker[0];
+          fenceLength = marker.length;
+          codeClass = 'code-line code-line-start';
+        } else if (marker[0] === fenceChar && marker.length >= fenceLength) {
+          inFence = false;
+          fenceChar = '';
+          fenceLength = 0;
+          codeClass = 'code-line code-line-end';
+        } else {
+          codeClass = 'code-line';
+        }
+        content = `<span class="md-code-fence">${this.escapeHtml(rawLine)}</span>`;
+      } else if (inFence) {
+        codeClass = 'code-line';
+        content = `<span class="md-code-block">${this.escapeHtml(rawLine)}</span>`;
+      } else {
+        content = this.highlightMarkdownLine(rawLine);
+      }
+
+      const classes = [codeClass, i === activeLine ? 'active-line' : ''].filter(Boolean).join(' ');
+      const cls = classes ? ` class="${classes}"` : '';
+      html += `<div${cls}>${content}</div>`;
+    }
+
+    // Give an unclosed fence's final line a rounded bottom edge.
+    if (inFence) {
+      const lastStart = html.lastIndexOf('<div');
+      if (lastStart !== -1) {
+        const segment = html.slice(lastStart);
+        if (segment.includes('code-line') && !segment.includes('code-line-end')) {
+          html = html.slice(0, lastStart) + segment.replace('code-line', 'code-line code-line-end');
+        }
+      }
+    }
+
+    this.editorHighlight.innerHTML = html;
+    this.editorHighlight.scrollTop = editor.scrollTop;
+  }
+
+  private updateEditorStats() {
+    if (!this.editorStats) return;
+    const value = this.markdownEditor.value;
+    const lineCount = value.split('\n').length;
+    const trimmed = value.trim();
+    const wordCount = trimmed ? trimmed.split(/\s+/).length : 0;
+    this.editorStats.textContent =
+      `${lineCount} ${lineCount === 1 ? 'line' : 'lines'} · ` +
+      `${wordCount} ${wordCount === 1 ? 'word' : 'words'}`;
+  }
+
+  private updateActiveEditorLine() {
+    if (!this.isEditMode || !this.editorHighlight) return;
+    const line = this.getEditorCursorLine();
+    if (line === this.currentEditorLine) return;
+
+    const prevLine = this.editorHighlight.children[this.currentEditorLine] as HTMLElement | undefined;
+    prevLine?.classList.remove('active-line');
+    const nextLine = this.editorHighlight.children[line] as HTMLElement | undefined;
+    nextLine?.classList.add('active-line');
+
+    const prevNumber = this.editorLineNumbers?.children[this.currentEditorLine] as HTMLElement | undefined;
+    prevNumber?.classList.remove('active');
+    const nextNumber = this.editorLineNumbers?.children[line] as HTMLElement | undefined;
+    nextNumber?.classList.add('active');
+
+    this.currentEditorLine = line;
+  }
+
+  private updateLineNumbers() {
+    if (!this.editorLineNumbers) return;
+    this.updateEditorHighlight();
+
+    const lineEls = this.editorHighlight?.children;
+    const count = lineEls ? lineEls.length : 1;
+    const activeLine = this.currentEditorLine;
+    let numbersHtml = '';
+    for (let i = 0; i < count; i++) {
+      const h = lineEls && lineEls[i] ? (lineEls[i] as HTMLElement).getBoundingClientRect().height : 21.6;
+      numbersHtml += `<div${i === activeLine ? ' class="active"' : ''} style="height: ${h}px">${i + 1}</div>`;
+    }
+    this.editorLineNumbers.innerHTML = numbersHtml;
     this.editorLineNumbers.scrollTop = this.markdownEditor.scrollTop;
+    this.updateEditorStats();
   }
 
   private cycleTabs(direction: 1 | -1) {
@@ -884,6 +1347,7 @@ class MDViewerApp {
         if (document.activeElement !== this.markdownEditor) {
           this.markdownEditor.value = tab.rawMarkdown;
           this.lastSnapshotText = tab.rawMarkdown;
+          this.updateLineNumbers();
         }
         if (this.sidebarVisible) {
           this.renderOutline();
@@ -979,27 +1443,38 @@ class MDViewerApp {
       this.markdownBody.innerHTML = activeTab.renderedHtml;
     }
 
-    // Re-render diagrams for the requested export theme (light PDFs get light diagrams).
-    const exportHtml = await renderMermaidDiagrams(activeTab.renderedHtml, theme);
+    // Re-render diagrams for the requested export theme/palette.
+    const palette = buildPdfPalette(this.dmsTheme, theme);
+    const renderedMermaidHtml = await renderMermaidDiagrams(
+      activeTab.renderedHtml,
+      palette.mermaidTheme,
+      palette.mermaidOverrides,
+      palette.mermaidCacheKey
+    );
+    // Mermaid caps each SVG's intrinsic width via inline `max-width: Npx`.
+    // Preserve that cap in print while still shrinking wide diagrams to the page width.
+    const exportHtml = renderedMermaidHtml.replace(
+      /(<svg\b[^>]*\bstyle="[^"]*?max-width:\s*)(\d+(?:\.\d+)?)px/gi,
+      '$1min(100%, $2px)'
+    );
 
     const defaultName = activeTab.fileName.replace(/\.(md|markdown|txt)$/i, '') + `-${theme}.pdf`;
-    const isDark = (theme === 'dark');
-    const bg = isDark ? '#1A1A1A' : '#FFFFFF';
-    const text = isDark ? '#D4D4D4' : '#1F2937';
-    const heading = isDark ? '#EDEDED' : '#111827';
-    const hBorder = isDark ? '#2A2A2A' : '#E5E7EB';
-    const codeBg = isDark ? '#141414' : '#F8FAFC';
-    const codeBorder = isDark ? '#2A2A2A' : '#E2E8F0';
-    const codeColor = isDark ? '#EDEDED' : '#0F172A';
-    const linkColor = isDark ? '#38BDF8' : '#0284C7';
-    const blockquoteBg = isDark ? 'rgba(255, 255, 255, 0.02)' : '#F8FAFC';
-    const blockquoteBorder = isDark ? '#38BDF8' : '#0284C7';
-    const blockquoteColor = isDark ? '#A3A3A3' : '#475569';
-    const tableHeaderBg = isDark ? '#141414' : '#F8FAFC';
-    const tableBorder = isDark ? '#2A2A2A' : '#E2E8F0';
-    const katexColor = isDark ? '#EDEDED' : '#111827';
+    const bg = palette.bg;
+    const text = palette.text;
+    const heading = palette.heading;
+    const hBorder = palette.hBorder;
+    const codeBg = palette.codeBg;
+    const codeBorder = palette.codeBorder;
+    const codeColor = palette.codeColor;
+    const linkColor = palette.linkColor;
+    const blockquoteBg = palette.blockquoteBg;
+    const blockquoteBorder = palette.blockquoteBorder;
+    const blockquoteColor = palette.blockquoteColor;
+    const tableHeaderBg = palette.tableHeaderBg;
+    const tableBorder = palette.tableBorder;
+    const katexColor = palette.katexColor;
 
-    const highlightCss = isDark ? githubDarkCss : githubLightCss;
+    const highlightCss = getHighlightCss(palette.highlightMode);
 
     const htmlContent = `<!DOCTYPE html>
 <html lang="en">
@@ -1159,16 +1634,16 @@ class MDViewerApp {
       -webkit-appearance: none !important;
       width: 15px !important;
       height: 15px !important;
-      border: 1.5px solid ${isDark ? '#6B7280' : '#94A3B8'} !important;
+      border: 1.5px solid ${palette.checkboxBorder} !important;
       border-radius: 4px !important;
-      background-color: ${isDark ? '#141414' : '#FFFFFF'} !important;
+      background-color: ${palette.checkboxBg} !important;
       margin-right: 8px !important;
       vertical-align: middle !important;
       position: relative !important;
     }
     .pdf-render-root .task-list-item input[type="checkbox"]:checked {
-      background-color: ${isDark ? '#38BDF8' : '#0284C7'} !important;
-      border-color: ${isDark ? '#38BDF8' : '#0284C7'} !important;
+      background-color: ${palette.checkboxCheckedBg} !important;
+      border-color: ${palette.checkboxCheckedBg} !important;
     }
     .pdf-render-root .task-list-item input[type="checkbox"]:checked::after {
       content: '' !important;
@@ -1177,7 +1652,7 @@ class MDViewerApp {
       top: 1px !important;
       width: 4px !important;
       height: 8px !important;
-      border: solid white !important;
+      border: solid ${palette.checkboxCheckColor} !important;
       border-width: 0 2px 2px 0 !important;
       transform: rotate(45deg) !important;
     }
@@ -1248,11 +1723,14 @@ class MDViewerApp {
       padding: 0 !important;
       overflow: visible !important;
       background: transparent !important;
+      background-image: none !important;
       text-align: center !important;
     }
     .pdf-render-root .mermaid-diagram svg {
-      max-width: 100% !important;
+      max-width: 100%;
       height: auto !important;
+      filter: none !important;
+      animation: none !important;
     }
     .pdf-render-root .mermaid-source {
       display: none !important;
@@ -1316,15 +1794,13 @@ class MDViewerApp {
       this.editorContainer.style.display = 'none';
       this.editToggleBtn.style.display = 'none';
       this.exportDropdownContainer.style.display = 'none';
-      this.creatorBadge.style.display = 'inline-flex';
       this.emptyStateContainer.style.display = 'flex';
       this.outlineList.innerHTML = '<div class="outline-empty">No active document</div>';
-      document.title = 'MDPeek';
+      document.title = 'λView';
       return;
     }
 
     this.emptyStateContainer.style.display = 'none';
-    this.creatorBadge.style.display = 'none';
     this.editToggleBtn.style.display = 'flex';
     this.exportDropdownContainer.style.display = 'flex';
 
@@ -1351,7 +1827,7 @@ class MDViewerApp {
       this.markdownBody.innerHTML = activeTab.renderedHtml;
     }
 
-    document.title = `${activeTab.fileName} - MDPeek`;
+    document.title = `${activeTab.fileName} - λView`;
     this.renderOutline();
   }
 

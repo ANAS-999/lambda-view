@@ -1,7 +1,14 @@
 {
-  "name": "mdpeek",
+  "name": "lview",
   "private": true,
   "version": "0.1.0",
+  "description": "A fast, lightweight desktop Markdown viewer, editor, and PDF exporter.",
+  "author": "Anas",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ANAS-999/lview.git"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",

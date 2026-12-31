@@ -21,10 +21,58 @@ pub struct FileInfo {
 
 struct AppState {
     watcher: Option<RecommendedWatcher>,
+    theme_watcher: Option<RecommendedWatcher>,
     watched_files: HashMap<PathBuf, Instant>,
 }
 
 type SharedState = Arc<Mutex<AppState>>;
+
+/// Candidate locations for the DankMaterialShell generated color palette.
+/// DMS writes the active palette to `$XDG_STATE_HOME/dms/dms-colors.json` and
+/// mirrors it in `$XDG_CACHE_HOME/dms/dms-colors.json`.
+fn dms_colors_candidates() -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+
+    let state_dir = std::env::var_os("XDG_STATE_HOME")
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/state"))
+        });
+    if let Some(dir) = state_dir {
+        paths.push(dir.join("dms").join("dms-colors.json"));
+    }
+
+    let cache_dir = std::env::var_os("XDG_CACHE_HOME")
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache"))
+        });
+    if let Some(dir) = cache_dir {
+        paths.push(dir.join("dms").join("dms-colors.json"));
+    }
+
+    paths
+}
+
+fn read_dms_theme() -> Option<serde_json::Value> {
+    for path in dms_colors_candidates() {
+        if let Ok(content) = fs::read_to_string(&path) {
+            if let Ok(value) = serde_json::from_str::<serde_json::Value>(&content) {
+                if value.get("colors").is_some() {
+                    return Some(value);
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Returns the DankMaterialShell color palette JSON when present.
+/// Returns `None` when the user has no DMS palette, so the app keeps its default style.
+#[tauri::command]
+fn get_dms_theme() -> Option<serde_json::Value> {
+    read_dms_theme()
+}
 
 #[tauri::command]
 fn get_initial_files() -> Vec<String> {
@@ -303,6 +351,7 @@ fn unwatch_file(state: tauri::State<SharedState>, path: String) -> Result<(), St
 pub fn run() {
     let app_state: SharedState = Arc::new(Mutex::new(AppState {
         watcher: None,
+        theme_watcher: None,
         watched_files: HashMap::new(),
     }));
 
@@ -339,6 +388,7 @@ pub fn run() {
         }))
         .setup(move |app| {
             let handle = app.handle().clone();
+            let theme_handle = handle.clone();
             let state_for_event = app_state_clone.clone();
 
             let watcher = RecommendedWatcher::new(
@@ -388,10 +438,60 @@ pub fn run() {
                 }
             }
 
+            // Watch the DMS palette file for live theme updates.
+            let mut theme_watcher: Option<RecommendedWatcher> = None;
+            let mut theme_dirs: Vec<PathBuf> = Vec::new();
+            for path in dms_colors_candidates() {
+                if let Some(parent) = path.parent() {
+                    let dir = parent.to_path_buf();
+                    if !theme_dirs.contains(&dir) {
+                        theme_dirs.push(dir);
+                    }
+                }
+            }
+            match RecommendedWatcher::new(
+                move |res: notify::Result<Event>| {
+                    if let Ok(event) = res {
+                        let touched = event.paths.iter().any(|path| {
+                            path.file_name().and_then(|name| name.to_str())
+                                == Some("dms-colors.json")
+                        });
+                        if touched {
+                            let emit_handle = theme_handle.clone();
+                            std::thread::spawn(move || {
+                                // Coalesce rapid writes before re-reading the palette.
+                                std::thread::sleep(Duration::from_millis(120));
+                                let theme = read_dms_theme();
+                                let _ = emit_handle.emit("dms-theme-changed", theme);
+                            });
+                        }
+                    }
+                },
+                Config::default(),
+            ) {
+                Ok(mut w) => {
+                    for dir in theme_dirs {
+                        if dir.is_dir() {
+                            let _ = w.watch(&dir, RecursiveMode::NonRecursive);
+                        }
+                    }
+                    theme_watcher = Some(w);
+                }
+                Err(err) => {
+                    eprintln!("Failed to initialize DMS theme watcher: {}", err);
+                }
+            }
+            if let Some(w) = theme_watcher {
+                if let Ok(mut guard) = app_state_clone.lock() {
+                    guard.theme_watcher = Some(w);
+                }
+            }
+
             Ok(())
         })
         .manage(app_state)
         .invoke_handler(tauri::generate_handler![
+            get_dms_theme,
             get_initial_files,
             read_file_content,
             read_image_data_url,
