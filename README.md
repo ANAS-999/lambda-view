@@ -26,6 +26,18 @@ On Linux with [DankMaterialShell](https://github.com/AvengeMedia/DankMaterialShe
 
 ---
 
+## Screenshots
+
+<div align="center">
+  <img src="screenshots/screenshot0.png" alt="λView welcome screen with Open Markdown File button and keyboard shortcuts" width="48%" />
+  <img src="screenshots/screenshot1.png" alt="λView reading view with task lists and rendered math" width="48%" />
+  <br />
+  <img src="screenshots/screenshot2.png" alt="λView showing KaTeX equations and a syntax-highlighted Rust code block" width="48%" />
+  <img src="screenshots/screenshot3.png" alt="λView rendering a Mermaid entity relationship diagram" width="48%" />
+</div>
+
+---
+
 ## Features
 
 - **Multi-tab workspace:** Open several Markdown files at once and switch between them with `Ctrl+Tab`.
