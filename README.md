@@ -6,7 +6,7 @@
 
 **A fast, lightweight desktop Markdown viewer, editor, and PDF exporter built with Tauri, Rust, and TypeScript.**
 
-[![CI](https://github.com/ANAS-999/lview/actions/workflows/ci.yml/badge.svg)](https://github.com/ANAS-999/lview/actions/workflows/ci.yml)
+[![CI](https://github.com/ANAS-999/lambda-view/actions/workflows/ci.yml/badge.svg)](https://github.com/ANAS-999/lambda-view/actions/workflows/ci.yml)
 [![Tauri v2](https://img.shields.io/badge/Tauri-v2-24C8DB?logo=tauri&logoColor=white)](https://tauri.app/)
 [![Rust](https://img.shields.io/badge/Rust-Backend-dea584?logo=rust&logoColor=white)](https://www.rust-lang.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-Frontend-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
@@ -63,7 +63,7 @@ On Linux with [DankMaterialShell](https://github.com/AvengeMedia/DankMaterialShe
 
 ### Option A: Install a release build
 
-Download the latest installers or bundles from the [Releases page](https://github.com/ANAS-999/lview/releases).
+Download the latest installers or bundles from the [Releases page](https://github.com/ANAS-999/lambda-view/releases).
 
 #### Ubuntu / Debian
 
@@ -180,8 +180,8 @@ Open a new terminal after installation so the updated `PATH` is available.
 #### Clone and build
 
 ```bash
-git clone https://github.com/ANAS-999/lview.git
-cd lview
+git clone https://github.com/ANAS-999/lambda-view.git
+cd lambda-view
 npm install
 ```
 

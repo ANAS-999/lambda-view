@@ -38,7 +38,7 @@
     "longDescription": "λView is a fast, lightweight desktop Markdown viewer, editor, and PDF exporter built with Tauri, Rust, and TypeScript.",
     "copyright": "Copyright © 2026 Anas",
     "publisher": "Anas",
-    "homepage": "https://github.com/ANAS-999/lview",
+    "homepage": "https://github.com/ANAS-999/lambda-view",
     "linux": {
       "deb": {
         "desktopTemplate": "linux/lview.desktop"
